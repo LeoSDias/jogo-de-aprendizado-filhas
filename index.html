@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo de Aprendizado</title>
+    <!-- Inclui o Tailwind CSS para estilização -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inclui o Tone.js para gerar sons -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden; /* Evita rolagem desnecessária no corpo */
+        }
+        /* Estilos adicionais para melhorar a experiência em dispositivos móveis */
+        .option-button {
+            transition: background-color 0.2s, transform 0.2s;
+            touch-action: manipulation; /* Melhoria para toque */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .option-button:active {
+            transform: scale(0.95); /* Feedback visual no toque */
+        }
+        .correct-answer {
+            background-color: #84cc16 !important; /* Cor de fundo para resposta correta (verde) */
+            color: white !important;
+        }
+        .incorrect-answer {
+            background-color: #ef4444 !important; /* Cor de fundo para resposta incorreta (vermelho) */
+            color: white !important;
+        }
+        /* Estilos para o emoji dentro do botão */
+        .option-button .emoji {
+            font-size: 2.5rem; /* Tamanho maior para emojis */
+            margin-right: 0.5rem; /* Espaçamento entre emoji e texto */
+        }
+        /* Overlay para o final do jogo */
+        .game-over-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .game-over-modal {
+            background-color: white;
+            padding: 2.5rem;
+            border-radius: 1.5rem;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-200 to-indigo-300 min-h-screen flex items-center justify-center p-4">
+
+    <div class="bg-white rounded-3xl shadow-2xl p-6 md:p-10 max-w-xl w-full text-center">
+        <h1 class="text-4xl md:text-5xl font-extrabold text-blue-700 mb-4">Aprendendo com Diversão!</h1>
+        <p class="text-xl md:text-2xl text-gray-600 mb-6" id="gameDescription">Vamos aprender letras, números, cores e animais!</p>
+
+        <div id="gameArea">
+            <div class="mb-8 p-6 bg-blue-100 rounded-2xl shadow-inner">
+                <p class="text-3xl md:text-4xl font-bold text-blue-800 mb-4" id="promptText"></p>
+                <div id="optionsContainer" class="grid grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-2">
+                    <!-- As opções (botões) serão injetadas aqui pelo JavaScript -->
+                </div>
+            </div>
+
+            <p class="text-2xl md:text-3xl font-semibold text-gray-700">Pontuação: <span id="score">0</span></p>
+            <p class="text-lg text-gray-500 mt-2 h-6" id="feedbackMessage"></p>
+        </div>
+
+        <button id="startButton" class="mt-8 px-8 py-4 bg-blue-600 text-white font-bold text-xl rounded-full shadow-lg hover:bg-blue-700 transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-blue-300">
+            Começar Jogo!
+        </button>
+    </div>
+
+    <!-- Overlay de fim de jogo (inicialmente oculto) -->
+    <div id="gameOverOverlay" class="game-over-overlay hidden">
+        <div class="game-over-modal">
+            <h2 class="text-5xl font-extrabold text-green-700 mb-4">Parabéns!</h2>
+            <p class="text-2xl text-gray-700 mb-6">Você alcançou 10 pontos!</p>
+            <button id="restartButton" class="px-8 py-4 bg-green-600 text-white font-bold text-xl rounded-full shadow-lg hover:bg-green-700 transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-green-300">
+                Jogar Novamente!
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Array of letters (uppercase for easier initial identification)
+        const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+        // Array of numbers from 0 to 9
+        const numbers = Array.from({ length: 10 }, (_, i) => i.toString());
+        // Object of colors with Portuguese names and their corresponding CSS values
+        const colors = [
+            { name: 'Vermelho', value: 'red' },
+            { name: 'Azul', value: 'blue' },
+            { name: 'Verde', value: 'green' },
+            { name: 'Amarelo', value: 'yellow' },
+            { name: 'Laranja', value: 'orange' },
+            { name: 'Roxo', value: 'purple' },
+            { name: 'Rosa', value: 'pink' },
+            { name: 'Marrom', value: 'brown' },
+            { name: 'Preto', value: 'black' },
+            { name: 'Branco', value: 'white' }
+        ];
+        // Array of animals with Portuguese names and emojis
+        const animals = [
+            { name: 'Leão', emoji: '🦁' },
+            { name: 'Elefante', emoji: '🐘' },
+            { name: 'Macaco', emoji: '🐒' },
+            { name: 'Girafa', emoji: '🦒' },
+            { name: 'Urso', emoji: '🐻' },
+            { name: 'Pato', emoji: '🦆' },
+            { name: 'Cachorro', emoji: '🐶' },
+            { name: 'Gato', emoji: '🐱' },
+            { name: 'Coelho', emoji: '🐰' },
+            { name: 'Pássaro', emoji: '🐦' }
+        ];
+
+        // Game state variables
+        let score = 0;
+        let correctAnswer = null;
+        let currentCategory = ''; // Can be 'letter', 'number', 'color', or 'animal'
+        let optionsClickable = true; // Controls if options can be clicked
+        const WINNING_SCORE = 10; // Score required to win the game
+
+        // References to DOM elements
+        const promptText = document.getElementById('promptText');
+        const optionsContainer = document.getElementById('optionsContainer');
+        const scoreDisplay = document.getElementById('score');
+        const feedbackMessage = document.getElementById('feedbackMessage');
+        const startButton = document.getElementById('startButton');
+        const gameArea = document.getElementById('gameArea');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const restartButton = document.getElementById('restartButton');
+
+        // Tone.js Synth for celebration sound
+        const synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "square" },
+            envelope: {
+                attack: 0.005,
+                decay: 0.1,
+                sustain: 0.05,
+                release: 0.2
+            }
+        }).toDestination();
+
+        // Function to play a cheerful celebration sound
+        function playCelebrationSound() {
+            synth.triggerAttackRelease(["C5", "E5", "G5"], "8n");
+            synth.triggerAttackRelease("C6", "4n", "+0.3"); // Higher C after a short delay
+        }
+
+        // Utility function to shuffle an array (Fisher-Yates algorithm)
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // Function to start the game
+        function startGame() {
+            score = 0;
+            scoreDisplay.textContent = score;
+            startButton.classList.add('hidden'); // Hides the start button
+            gameArea.classList.remove('hidden'); // Shows the game area
+            gameOverOverlay.classList.add('hidden'); // Hides game over overlay
+            generateRound(); // Generates the first round
+        }
+
+        // Function to generate a new round of the game
+        function generateRound() {
+            optionsClickable = true; // Re-enable clicks
+            optionsContainer.innerHTML = ''; // Clears previous options
+            feedbackMessage.textContent = ''; // Clears feedback message
+
+            // Randomly choose the round category
+            const categories = ['letter', 'number', 'color', 'animal'];
+            currentCategory = categories[Math.floor(Math.random() * categories.length)];
+
+            let potentialAnswers = [];
+            let prompt = '';
+
+            // Logic for each category
+            if (currentCategory === 'letter') {
+                correctAnswer = letters[Math.floor(Math.random() * letters.length)];
+                prompt = `Encontre a letra: "${correctAnswer}"`;
+                potentialAnswers = shuffleArray([...letters]); // Copies and shuffles all letters
+            } else if (currentCategory === 'number') {
+                correctAnswer = numbers[Math.floor(Math.random() * numbers.length)];
+                prompt = `Encontre o número: "${correctAnswer}"`;
+                potentialAnswers = shuffleArray([...numbers]); // Copies and shuffles all numbers
+            } else if (currentCategory === 'color') {
+                // For colors, 'correctAnswer' will be the complete color object
+                const randomIndex = Math.floor(Math.random() * colors.length);
+                correctAnswer = colors[randomIndex];
+                prompt = `Qual é a cor: "${correctAnswer.name}"?`;
+                potentialAnswers = shuffleArray([...colors]); // Copies and shuffles all colors
+            } else if (currentCategory === 'animal') {
+                // For animals, 'correctAnswer' will be the complete animal object
+                const randomIndex = Math.floor(Math.random() * animals.length);
+                correctAnswer = animals[randomIndex];
+                prompt = `Encontre o animal: "${correctAnswer.name}"`;
+                potentialAnswers = shuffleArray([...animals]); // Copies and shuffles all animals
+            }
+
+            promptText.textContent = prompt;
+
+            // Ensures the correct answer is among the options and selects 3-4 additional options
+            const selectedOptions = new Set();
+            selectedOptions.add(correctAnswer);
+
+            // Add other distinct options
+            while (selectedOptions.size < 4 && potentialAnswers.length > 0) {
+                const randomItem = potentialAnswers.pop(); // Take an item and remove it to avoid duplicates
+                // For objects (colors, animals), compare by a unique property or reference
+                if (currentCategory === 'color' && randomItem.value !== correctAnswer.value) {
+                    selectedOptions.add(randomItem);
+                } else if (currentCategory === 'animal' && randomItem.name !== correctAnswer.name) {
+                    selectedOptions.add(randomItem);
+                } else if (currentCategory !== 'color' && currentCategory !== 'animal' && randomItem !== correctAnswer) {
+                    selectedOptions.add(randomItem);
+                }
+            }
+
+            const finalOptions = shuffleArray(Array.from(selectedOptions));
+
+            // Creates buttons for each option
+            finalOptions.forEach(option => {
+                const button = document.createElement('button');
+                button.classList.add(
+                    'option-button',
+                    'p-4', 'md:p-6', 'rounded-xl', 'font-bold', 'text-2xl', 'md:text-3xl', 'text-white',
+                    'bg-blue-500', 'hover:bg-blue-600', 'transition', 'duration-200', 'transform', 'hover:scale-105',
+                    'shadow-md', 'active:scale-95', 'focus:outline-none', 'focus:ring-2', 'focus:ring-blue-300'
+                );
+
+                if (currentCategory === 'color') {
+                    // For colors, the button text is the color name and the background is the color itself
+                    button.textContent = option.name;
+                    button.style.backgroundColor = option.value;
+                    button.dataset.value = option.value; // Stores the CSS value of the color
+                } else if (currentCategory === 'animal') {
+                    // For animals, display emoji and name
+                    button.innerHTML = `<span class="emoji">${option.emoji}</span><span>${option.name}</span>`;
+                    button.dataset.value = option.name; // Stores the animal name
+                } else {
+                    button.textContent = option;
+                    button.dataset.value = option.toString(); // Stores the value as a string
+                }
+
+                button.addEventListener('click', checkAnswer);
+                optionsContainer.appendChild(button);
+            });
+        }
+
+        // Function to check the clicked answer
+        function checkAnswer(event) {
+            if (!optionsClickable) return; // If options are not clickable, ignore
+
+            optionsClickable = false; // Disable new clicks while the answer is processed
+            const clickedButton = event.target.closest('.option-button'); // Use closest to handle clicks on emoji/span inside button
+            if (!clickedButton) return;
+
+            const clickedValue = clickedButton.dataset.value;
+
+            let isCorrect = false;
+            if (currentCategory === 'color') {
+                isCorrect = (clickedValue === correctAnswer.value);
+            } else if (currentCategory === 'animal') {
+                isCorrect = (clickedValue === correctAnswer.name);
+            } else {
+                isCorrect = (clickedValue === correctAnswer.toString());
+            }
+
+            // Adds classes for visual feedback (green for correct, red for incorrect)
+            if (isCorrect) {
+                score++;
+                feedbackMessage.textContent = 'Correto!';
+                feedbackMessage.classList.remove('text-red-500');
+                feedbackMessage.classList.add('text-green-600');
+                clickedButton.classList.add('correct-answer');
+            } else {
+                feedbackMessage.textContent = 'Errado!';
+                feedbackMessage.classList.remove('text-green-600');
+                feedbackMessage.classList.add('text-red-500');
+                clickedButton.classList.add('incorrect-answer');
+
+                // Optional: Highlight the correct answer even after an error
+                const allButtons = optionsContainer.querySelectorAll('.option-button');
+                allButtons.forEach(btn => {
+                    let btnValue = btn.dataset.value;
+                    let correctVal;
+                    if (currentCategory === 'color') {
+                        correctVal = correctAnswer.value;
+                    } else if (currentCategory === 'animal') {
+                        correctVal = correctAnswer.name;
+                    } else {
+                        correctVal = correctAnswer.toString();
+                    }
+
+                    if (btnValue === correctVal) {
+                        btn.classList.add('correct-answer'); // Shows which was correct
+                    }
+                });
+            }
+
+            scoreDisplay.textContent = score; // Updates the score on the screen
+
+            // Check if the winning score has been reached
+            if (score >= WINNING_SCORE) {
+                setTimeout(endGame, 1500); // Small delay before ending the game
+            } else {
+                // Set a small delay before generating the next round
+                setTimeout(() => {
+                    generateRound();
+                }, 1500); // 1.5 seconds delay
+            }
+        }
+
+        // Function to end the game
+        function endGame() {
+            gameArea.classList.add('hidden'); // Hide game elements
+            gameOverOverlay.classList.remove('hidden'); // Show game over overlay
+            playCelebrationSound(); // Play celebration sound
+        }
+
+        // Add event listener for the "Start Game!" button
+        startButton.addEventListener('click', startGame);
+
+        // Add event listener for the "Play Again!" button
+        restartButton.addEventListener('click', startGame);
+
+        // Initialize the game when the page loads
+        window.onload = function() {
+            // Do not call startGame here, the start button does that.
+            // Just ensure the game area is hidden at the start.
+            gameArea.classList.add('hidden');
+            startButton.classList.remove('hidden');
+            gameOverOverlay.classList.add('hidden'); // Ensure overlay is hidden initially
+        };
+
+    </script>
+</body>
+</html>
+
